@@ -497,10 +497,17 @@ def _data_rows(html: str, expected_headers: Iterable[str]) -> tuple[BeautifulSou
 
 
 def parse_grades(html: str) -> GradeReport:
+    """读取成绩明细和学分汇总。教务用跨列提示表示空结果。
+
+    只识别已核实的空表结构，损坏的课程行仍报错，避免缓存不完整成绩。
+    """
     soup, rows = _data_rows(html, ["开课学期", "课程编号", "课程名称", "成绩", "学分"])
     items: list[Grade] = []
     for row in rows:
         cells = row.find_all("td", recursive=False)
+        if (len(rows) == 1 and len(cells) == 1 and cells[0].get("colspan") == "11"
+                and _cell_text(cells[0]) == "未查询到数据"):
+            continue
         if len(cells) < 11:
             raise ParseError("成绩表数据行列数不足 11")
         values = [_cell_text(cell) for cell in cells]

@@ -213,6 +213,27 @@ def test_parse_grades_and_detail_link() -> None:
     assert detail.regular_ratio == "40%"
 
 
+def test_parse_grades_empty_result_and_malformed_rows() -> None:
+    """复现教务的跨 11 列空行，并验证其他短行不会被误判为空成绩。
+
+    空学期仍可包含整份报告的学分汇总，不能提前返回而丢弃汇总。
+    """
+    headers = "序号 开课学期 课程编号 课程名称 成绩 学分 总学时 绩点 考核方式 课程属性 课程性质"
+    table = '<table id="dataList"><tr>' + "".join(f"<th>{h}</th>" for h in headers.split()) + "</tr>"
+    summary = "<p>一共需要修读160学分，已修读48学分，还需修读112学分，主修课程平均学分绩点3.5，辅修课程平均学分绩点0</p>"
+    empty_row = '<tr><td colspan="11">未查询到数据</td></tr>'
+    report = parse_grades(summary + table + empty_row + "</table>")
+    assert not report.items
+    assert report.major_gpa == "3.5"
+    for rows in (
+        '<tr><td colspan="11">查询异常</td></tr>',
+        "<tr><td>1</td><td>缺列的课程</td></tr>",
+        empty_row + empty_row,
+    ):
+        with pytest.raises(ParseError, match="列数不足"):
+            parse_grades(table + rows + "</table>")
+
+
 def test_parse_training_plan() -> None:
     html = """
     <table id="dataList">
